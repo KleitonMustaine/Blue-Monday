@@ -46,11 +46,11 @@ SAW = (
 )
 assert sum(steps for _, steps in SAW) == 32
 
-MELODY = [
-    ("F4", 4), ("C4", 4), ("D4", 4), ("D4", 4),
-    ("G3", 4), ("C4", 4), ("D4", 4), ("D4", 4),
-]
-
+MELODY = (
+    eighths("G2") + ending("?", "?", "?")      # Bars 43-44
+    + eighths("?") + ending("?", "?", "?")    # Bars 45-46
+) * 2                                         # Bars 47-50 repeat
+assert sum(steps for _, steps in MELODY) == 128
 # ---------- Render ----------
 def stereo(x, pan = 0.0):
     ang = (pan + 1) * np.pi / 4
