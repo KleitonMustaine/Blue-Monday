@@ -18,20 +18,19 @@ from Sequencer import play_drums, play_notes, fade_in
 from Rhythms import beat, four
 
 # ---------- Song ----------
-BARS = 16
+BARS = 32
 TOTAL_STEPS = BARS * BAR
 
 # Bar where each instrument comes in
-ENTRANCE = {"kick": 0, "hat": 2, "snare": 4, "clap": 4, "saw": 2, "bass": 4, "melody": 8}
+ENTRANCE = {"kick": 0, "saw": 8, "hat": 16, "snare": 16, "clap": 16, "bass": 16, "melody": 24}
 
 # X = strong hit, x = soft hit, . = silence (one character per step)
 DRUMS = {
-    "kick":  "X...X...X...X...  X...X...XxxxXxxx",
-    "snare": "....X.......X...  ....X.......X...",
-    "hat":   "..X...X...X...X.  ..X...X...X.x.X.",
-    "clap":  "................  ............X...",
+    "kick":  "X...X...XXXXXXXX  X...X...X...X...",
+    "snare": "....X.......X...",
+    "hat":   "X.XXX.XXX.XXX.XX",
+    "clap":  "....X.......X...",
 }
-
 # (note, duration in steps), None = rest
 BASS = (
     beat("F1", "F2") * 2 + beat("C1", "C2") * 2    # Bar 17
