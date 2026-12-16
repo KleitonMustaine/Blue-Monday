@@ -1,18 +1,6 @@
-import sys
-import wave
-
-from Config import SR, BPM, STEP, BAR, rng
+from Config import SR, rng
 from FiltersnFX import Hpf
 import numpy as np
-
-Drum = {
-    "kick":  "X...X...X...X...  X...X...XxxxXxxx",
-    "snare": "....X.......X...  ....X.......X...",
-    "hat":   "..X...X...X...X.  ..X...X...X.x.X.",
-    "clap":  "................  ............X...",
-}
-
-Entrance = {"kick": 0, "hat": 2, "snare": 4, "clap": 4}
 
 def axis(seg):
     return np.arange(int(seg * SR)) / SR
