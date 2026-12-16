@@ -1,7 +1,8 @@
+import argparse
 import sys
+import tempfile
 import wave
 from pathlib import Path
-import winsound     
 
 # The modules import each other by name, so Core/ must be on the path
 ROOT = Path(__file__).resolve().parent
@@ -9,13 +10,16 @@ sys.path.insert(0, str(ROOT / "Core"))
 
 import numpy as np
 
-from Config import SR, BAR
-from FiltersnFX import Chorus, flanger
+from Config import SR, BAR, STEP
+from FiltersnFX import Chorus, flanger, delay, reverb
 from SynthDrum import kick, snare, hat, clap
 from Synths import synth_bass, synth_melody
 from Sequencer import play_drums, play_notes
+
+def beat(low, high):
+    return [(low, 2), (high, 1), (high, 1)]
+
 # ---------- Song ----------
-BAR = 16
 BARS = 16
 TOTAL_STEPS = BARS * BAR
 
@@ -31,12 +35,13 @@ DRUMS = {
 }
 
 # (note, duration in steps), None = rest
-BASS = [
-    ("F1", 2), ("F1", 1), ("F2", 1), ("F1", 2), ("F2", 2),
-    ("C2", 2), ("C2", 1), ("C3", 1), ("D2", 2), ("D3", 2),
-    ("G1", 2), ("G1", 1), ("G2", 1), ("C2", 2), ("C3", 2),
-    ("D2", 2), ("D2", 1), ("D3", 1), ("D2", 2), ("D3", 2),
-]
+BASS = (
+    beat("F1", "F2") * 2 + beat("C1", "C2") * 2    # Bar 17
+    + beat("D1", "D2") * 4                         # Bar 18
+    + beat("G1", "G2") * 2 + beat("C1", "C2") * 2  # Bar 19
+    + beat("D1", "D2") * 4                         # Bar 20
+)
+assert sum(steps for _, steps in BASS) == 64
 MELODY = [
     ("F4", 4), ("C4", 4), ("D4", 4), ("D4", 4),
     ("G3", 4), ("C4", 4), ("D4", 4), ("D4", 4),
@@ -47,17 +52,24 @@ def stereo(x, pan = 0.0):
     ang = (pan + 1) * np.pi / 4
     return np.stack([x * np.cos(ang), x * np.sin(ang)], axis = 1) * np.sqrt(2)
 
-def render():
-    melody = play_notes(MELODY, synth_melody, ENTRANCE["melody"], TOTAL_STEPS)
-    mix = (
-        0.80 * stereo(play_drums(DRUMS["kick"], kick(), ENTRANCE["kick"], TOTAL_STEPS))
-        + 0.50 * stereo(play_drums(DRUMS["snare"], snare(), ENTRANCE["snare"], TOTAL_STEPS))
-        + 0.35 * stereo(play_drums(DRUMS["hat"], hat(), ENTRANCE["hat"], TOTAL_STEPS), 0.25)
-        + 0.40 * stereo(play_drums(DRUMS["clap"], clap(), ENTRANCE["clap"], TOTAL_STEPS), -0.15)
-        + 0.34 * stereo(play_notes(BASS, synth_bass, ENTRANCE["bass"], TOTAL_STEPS))
-        + 0.95 * flanger(Chorus(melody))
-    )
-    mix = np.tanh(mix)
+def drum(name, sound, pan = 0.0):
+    return stereo(play_drums(DRUMS[name], sound, ENTRANCE[name], TOTAL_STEPS), pan)
+
+def render(solo = None):
+    """solo: list of track names to hear alone, e.g. ["bass", "melody"]"""
+    tracks = {
+        "kick":   lambda: 0.85 * drum("kick", kick()),
+        "snare":  lambda: 0.70 * reverb(drum("snare", snare()), 0.9, mix = 0.45, gate = 0.16),
+        "hat":    lambda: 0.35 * drum("hat", hat(), 0.25),
+        "clap":   lambda: 0.35 * reverb(drum("clap", clap(), -0.15), 0.9, mix = 0.35),
+        "bass":   lambda: 0.36 * stereo(play_notes(BASS, synth_bass, ENTRANCE["bass"], TOTAL_STEPS)),
+        "melody": lambda: 0.55 * reverb(delay(flanger(Chorus(
+            play_notes(MELODY, synth_melody, ENTRANCE["melody"], TOTAL_STEPS)))), 1.6, mix = 0.25),
+    }
+    names = solo or list(tracks)
+    mix = np.tanh(1.3 * sum(tracks[name]() for name in names))
+    if solo:    # skip the silence before the first soloed track
+        mix = mix[round(min(ENTRANCE[name] for name in names) * BAR * STEP * SR):]
     return 0.9 * mix / np.abs(mix).max()
 
 def save(name, audio):
@@ -65,12 +77,22 @@ def save(name, audio):
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(SR)
-        w.writeframes((audio * 32767). astype("<i2").tobytes())
+        w.writeframes((audio * 32767).astype("<i2").tobytes())
 
 if __name__ == "__main__":
-    audio = render()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--play", action = "store_true", help = "play in loop (Windows)")
+    parser.add_argument("--solo", nargs = "+", choices = list(ENTRANCE), help = "render only these tracks")
+    args = parser.parse_args()
+
+    audio = render(args.solo)
     save("blue_monday.wav", audio)
-    print(f"blue_monday.wav: {BARS} bars, {len(audio) / SR:.1f} s")
-    if "--play" in sys.argv:        
-        winsound.PlaySound("blue_monday.wav", winsound.SND_ASYNC| winsound.SND_FILENAME | winsound.SND_LOOP)
+    print(f"blue_monday.wav: {len(audio) / SR:.1f} s")
+    if args.play:
+        import winsound
+        # Windows pauses briefly each time it restarts a file, so play a long one
+        # with the loop already repeated (about 3 minutes)
+        preview = str(Path(tempfile.gettempdir()) / "blue_monday_loop.wav")
+        save(preview, np.tile(audio, (int(np.ceil(180 * SR / len(audio))), 1)))
+        winsound.PlaySound(preview, winsound.SND_ASYNC | winsound.SND_FILENAME | winsound.SND_LOOP)
         input("Playing in loop, press enter to stop.")
