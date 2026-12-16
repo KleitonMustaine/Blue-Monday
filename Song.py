@@ -13,18 +13,16 @@ import numpy as np
 from Config import SR, BAR, STEP
 from FiltersnFX import Chorus, flanger, delay, reverb
 from SynthDrum import kick, snare, hat, clap
-from Synths import synth_bass, synth_melody
-from Sequencer import play_drums, play_notes
-
-def beat(low, high):
-    return [(low, 2), (high, 1), (high, 1)]
+from Synths import synth_bass, synth_melody, synth_saw
+from Sequencer import play_drums, play_notes, fade_in
+from Rhythms import beat, four
 
 # ---------- Song ----------
 BARS = 16
 TOTAL_STEPS = BARS * BAR
 
 # Bar where each instrument comes in
-ENTRANCE = {"kick": 0, "hat": 2, "snare": 4, "clap": 4, "bass": 4, "melody": 8}
+ENTRANCE = {"kick": 0, "hat": 2, "snare": 4, "clap": 4, "saw": 2, "bass": 4, "melody": 8}
 
 # X = strong hit, x = soft hit, . = silence (one character per step)
 DRUMS = {
@@ -42,6 +40,13 @@ BASS = (
     + beat("D1", "D2") * 4                         # Bar 20
 )
 assert sum(steps for _, steps in BASS) == 64
+
+SAW = (
+    four("F4", "G4") + four("C4", "D4")      # Bar 17
+    + four("D4", "D4") * 2                 # Bar 18
+)
+assert sum(steps for _, steps in SAW) == 32
+
 MELODY = [
     ("F4", 4), ("C4", 4), ("D4", 4), ("D4", 4),
     ("G3", 4), ("C4", 4), ("D4", 4), ("D4", 4),
@@ -55,7 +60,7 @@ def stereo(x, pan = 0.0):
 def drum(name, sound, pan = 0.0):
     return stereo(play_drums(DRUMS[name], sound, ENTRANCE[name], TOTAL_STEPS), pan)
 
-def render(solo = None):
+def render(solo = None, mute = ()):
     """solo: list of track names to hear alone, e.g. ["bass", "melody"]"""
     tracks = {
         "kick":   lambda: 0.85 * drum("kick", kick()),
@@ -63,10 +68,12 @@ def render(solo = None):
         "hat":    lambda: 0.35 * drum("hat", hat(), 0.25),
         "clap":   lambda: 0.35 * reverb(drum("clap", clap(), -0.15), 0.9, mix = 0.35),
         "bass":   lambda: 0.36 * stereo(play_notes(BASS, synth_bass, ENTRANCE["bass"], TOTAL_STEPS)),
+        "saw":    lambda: 0.32 * delay(Chorus(fade_in(
+            play_notes(SAW, synth_saw, ENTRANCE["saw"], TOTAL_STEPS), ENTRANCE["saw"], bars = 2)), mix = 0.18),
         "melody": lambda: 0.55 * reverb(delay(flanger(Chorus(
             play_notes(MELODY, synth_melody, ENTRANCE["melody"], TOTAL_STEPS)))), 1.6, mix = 0.25),
     }
-    names = solo or list(tracks)
+    names = [name for name in solo or tracks if name not in mute]
     mix = np.tanh(1.3 * sum(tracks[name]() for name in names))
     if solo:    # skip the silence before the first soloed track
         mix = mix[round(min(ENTRANCE[name] for name in names) * BAR * STEP * SR):]
@@ -83,9 +90,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--play", action = "store_true", help = "play in loop (Windows)")
     parser.add_argument("--solo", nargs = "+", choices = list(ENTRANCE), help = "render only these tracks")
+    parser.add_argument("--mute", nargs = "+", choices = list(ENTRANCE), default = [], help = "leave these tracks out")
     args = parser.parse_args()
+    if not set(args.solo or ENTRANCE) - set(args.mute):
+        parser.error("every track is muted")
 
-    audio = render(args.solo)
+    audio = render(args.solo, args.mute)
     save("blue_monday.wav", audio)
     print(f"blue_monday.wav: {len(audio) / SR:.1f} s")
     if args.play:

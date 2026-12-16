@@ -34,3 +34,8 @@ def play_notes(notes, synth, entrance, total_steps):
         step += duration
         i += 1
     return track
+
+def fade_in(track, entrance, bars, start = 0.1):
+    """Volume rises from start to 1 over some bars, then stays (build up)"""
+    position = np.arange(track.size) / (BAR * STEP * SR) - entrance
+    return track * np.interp(position, [0, bars], [start, 1.0])

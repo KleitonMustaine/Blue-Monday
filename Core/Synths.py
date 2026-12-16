@@ -47,3 +47,12 @@ def synth_melody(note, seg, sustain = 7.0, pick = 0.2):
     wave = Lpf(np.array(string[n + 2:]), 2200, q = 0.8)    # pickup + amp
     wave = np.tanh(1.5 * wave / np.abs(wave).max())
     return wave * envelope(t, 0.004, 0.08)
+
+def synth_saw(note, seg):
+    """Bright sequencer: 3 detuned saws, quick filter, gap between notes"""
+    t = axis(seg * 0.75)
+    f = Hz(note)
+    wave = sum(SawTooth(f * d, t, p) for d, p in ((0.996, 0.0), (1.0, 0.35), (1.004, 0.7))) / 3
+    cut = 1100 + 3200 * np.exp(-t * 14)
+    wave = Lpf(wave, cut, q = 1.1)
+    return np.tanh(1.5 * wave) * envelope(t, 0.003, 0.03)
